@@ -112,10 +112,10 @@ class OverlayService : Service() {
         val chId = "blitzauto_ch"
         val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         nm.createNotificationChannel(
-            NotificationChannel(chId, "BlitzAuto v1.1 Service", NotificationManager.IMPORTANCE_LOW)
+            NotificationChannel(chId, "BlitzAuto v1.2 Service", NotificationManager.IMPORTANCE_LOW)
         )
         val notif = Notification.Builder(this, chId)
-            .setContentTitle("BlitzAuto v1.1 • Block Blitz Pro")
+            .setContentTitle("BlitzAuto v1.2 • Block Blitz Pro")
             .setContentText("Lực kéo Gx/Gy tự học + Bám đích không hủy")
             .setSmallIcon(android.R.drawable.ic_media_play)
             .build()
@@ -257,7 +257,7 @@ class OverlayService : Service() {
         val gyStr = "%.2f".format(cfg.dragGainY)
         val lockIcon = if (cfg.autoSyncFrame) "🔄" else "🔒"
         mainHandler.post {
-            headerText?.text = "⚡ BLITZ v1.1 $lockIcon Y:${yStr}ô Gx:$gxStr Gy:$gyStr"
+            headerText?.text = "⚡ BLITZ v1.2 $lockIcon Y:${yStr}ô Gx:$gxStr Gy:$gyStr"
         }
     }
 
@@ -400,14 +400,14 @@ class OverlayService : Service() {
         }
 
         val header = TextView(this).apply {
-            text = "⚡ BLITZ v1.1 🔒 Y:${"%.2f".format(cfg.dragOffsetCells)}ô Gx:${"%.2f".format(cfg.dragGainX)} Gy:${"%.2f".format(cfg.dragGainY)}"
+            text = "⚡ BLITZ v1.2 🔒 Y:${"%.2f".format(cfg.dragOffsetCells)}ô Gx:${"%.2f".format(cfg.dragGainX)} Gy:${"%.2f".format(cfg.dragGainY)}"
             setTextColor(Color.rgb(100, 245, 200))
             textSize = 10.5f
         }
         headerText = header
 
         statusText = TextView(this).apply {
-            text = "v1.1 đã chuẩn hóa Gx:1.30! Bấm 🧲 ĐO KÉO rồi 1 NƯỚC."
+            text = "v1.2 đã chuẩn hóa Gx:1.30! Bấm 🧲 ĐO KÉO rồi 1 NƯỚC."
             setTextColor(Color.rgb(225, 240, 255))
             textSize = 10.5f
         }
@@ -441,7 +441,7 @@ class OverlayService : Service() {
                 failedMoves.clear(); retryTargetKey = null; retryCorrectionDelta = null
                 consecutiveFails = 0; noBoardTicks = 0
                 updateKeepScreenOn()
-                updateStatus("⚡ BlitzAuto v1.1 đang chạy...")
+                updateStatus("⚡ BlitzAuto v1.2 đang chạy...")
                 runAutoLoop()
             } else {
                 btnAuto?.text = "▶ AUTO"
@@ -563,7 +563,7 @@ class OverlayService : Service() {
     private fun runPhysicsCalibrationProbe() {
         val acc = BlitzAutoService.instance
         if (acc == null) {
-            updateStatus("⚠ Chưa bật Dịch vụ Hỗ trợ (BlitzAuto v1.1)!")
+            updateStatus("⚠ Chưa bật Dịch vụ Hỗ trợ (BlitzAuto v1.2)!")
             return
         }
         autoRunning = false; autoSoiRunning = false
@@ -611,7 +611,7 @@ class OverlayService : Service() {
                             sx, sy, tx, ty, retX, retY,
                             onHoldAtTarget = {
                                 Thread {
-                                    val snap = captureFreshPostStopFrame(85L)
+                                    val snap = captureFreshPostStopFrame(155L)
                                     if (snap != null && !refSnap.isRecycled) {
                                         locRef.set(BlitzSolver.locateFloatingBlock(refSnap, snap, piece, boardNow))
                                     }
@@ -667,7 +667,7 @@ class OverlayService : Service() {
                         updateHeaderText()
                         updateStatus("✅ Đo 1/2 ($codeA/$codeB) Gx:${"%.2f".format(cfg.dragGainX)} Y:${"%.2f".format(cfg.dragOffsetCells)}ô")
                     } else {
-                        updateStatus("⚠ Đo trượt ($codeA/$codeB) — nhưng v1.1 vẫn tự học Gx/Y khi bấm 1 NƯỚC!")
+                        updateStatus("⚠ Đo trượt ($codeA/$codeB) — nhưng v1.2 vẫn tự học Gx/Y khi bấm 1 NƯỚC!")
                     }
                 }
             } finally {
@@ -958,7 +958,7 @@ class OverlayService : Service() {
         return true
     }
 
-    // Tự học Gx & LiftY từ vị trí thực tế viên gạch đang lơ lửng (chạy cho CẢ bám đích 4 nhịp lẫn kéo 2 nhịp!)
+    // Chỉ tính vector chỉnh trực tiếp về tâm đích — KHÔNG ghi đè Gx/Y trong lúc AUTO tránh trôi thông số!
     private fun learnPhysicsFromHover(
         mv: Move,
         loc: FloatingLocateResult,
@@ -968,35 +968,17 @@ class OverlayService : Service() {
         estEndY: Float,
         boardNow: android.graphics.RectF
     ): Pair<Float, Float> {
-        val cellW = boardNow.width() / 8f
-        val cellH = boardNow.height() / 8f
         val errX = mv.targetCenterX - loc.centerX
         val errY = mv.targetCenterY - loc.centerY
-
-        var effGx = cfg.dragGainX
-        val fingerDx = estEndX - startTouchX
-        val visualDx = loc.centerX - mv.piece.startX
-        if (abs(fingerDx) > cellW * 1.15f && fingerDx * visualDx > 0f) {
-            val measuredGx = visualDx / fingerDx
-            if (measuredGx in 0.72f..1.72f) {
-                effGx = measuredGx
-                cfg.dragGainX = cfg.dragGainX * 0.45f + measuredGx * 0.55f
-            }
-        }
-
-        val gy = cfg.dragGainY
-        val measuredLiftCells = (mv.piece.startY + gy * (estEndY - startTouchY) - loc.centerY) / cellH
-        if (measuredLiftCells in 0.35f..4.80f && abs(errY) > 12f) {
-            cfg.dragOffsetCells = cfg.dragOffsetCells * 0.50f + measuredLiftCells * 0.50f
-        }
-        updateHeaderText()
-        return Pair(errX / effGx, errY / gy)
+        val gx = cfg.dragGainX.coerceIn(0.70f, 1.75f)
+        val gy = cfg.dragGainY.coerceIn(0.70f, 1.75f)
+        return Pair(errX / gx, errY / gy)
     }
 
     private fun executeSingleMove(isAuto: Boolean) {
         val acc = BlitzAutoService.instance
         if (acc == null) {
-            updateStatus("⚠ Chưa bật Dịch vụ Hỗ trợ (BlitzAuto v1.1)!")
+            updateStatus("⚠ Chưa bật Dịch vụ Hỗ trợ (BlitzAuto v1.2)!")
             autoRunning = false
             mainHandler.post { btnAuto?.text = "▶ AUTO" }
             updateKeepScreenOn()
@@ -1140,12 +1122,12 @@ class OverlayService : Service() {
                             estEndX = estEndX,
                             estEndY = estEndY,
                             dragMs = if (isRetry) 390L else 330L,
-                            settleMs = 260L,
+                            settleMs = 320L,
                             onSettleStarted = {
                                 Thread {
-                                    val hoverSnap = captureFreshPostStopFrame(75L)
+                                    val hoverSnap = captureFreshPostStopFrame(150L)
                                     if (hoverSnap != null && !refBefore.isRecycled) {
-                                        val loc = BlitzSolver.locateFloatingBlock(refBefore, hoverSnap, mv.piece, boardNow)
+                                        val loc = BlitzSolver.locateFloatingBlock(refBefore, hoverSnap, mv.piece, boardNow, mv.targetCenterX, mv.targetCenterY)
                                         hoverSnap.recycle()
                                         if (loc != null) {
                                             val delta = learnPhysicsFromHover(mv, loc, startTouchX, startTouchY, estEndX, estEndY, boardNow)
@@ -1183,13 +1165,13 @@ class OverlayService : Service() {
                             startX = startTouchX, startY = startTouchY,
                             endX = estEndX, endY = estEndY,
                             durationMs = if (isRetry) 480L else 410L,
-                            holdMs = 230L,
+                            holdMs = 260L,
                             onHoldStarted = {
                                 Thread {
                                     try {
-                                        val hoverSnap = captureFreshPostStopFrame(65L)
+                                        val hoverSnap = captureFreshPostStopFrame(125L)
                                         if (hoverSnap != null && !refBefore.isRecycled) {
-                                            val loc = BlitzSolver.locateFloatingBlock(refBefore, hoverSnap, mv.piece, boardNow)
+                                            val loc = BlitzSolver.locateFloatingBlock(refBefore, hoverSnap, mv.piece, boardNow, mv.targetCenterX, mv.targetCenterY)
                                             hoverSnap.recycle()
                                             if (loc != null) {
                                                 val delta = learnPhysicsFromHover(mv, loc, startTouchX, startTouchY, estEndX, estEndY, boardNow)

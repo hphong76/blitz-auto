@@ -38,10 +38,9 @@ class ConfigStore(context: Context) {
                 .apply()
         }
 
-    // Key v11 để tự reset khỏi thông số cũ Gx=1.00 gây văng mép phải ở v1.0
     var dragOffsetCells: Float
-        get() = prefs.getFloat("drag_offset_cells_v11", 1.75f).coerceIn(0.30f, 5.20f)
-        set(v) { prefs.edit().putFloat("drag_offset_cells_v11", v.coerceIn(0.30f, 5.20f)).apply() }
+        get() = prefs.getFloat("drag_offset_cells_v12", 1.80f).coerceIn(0.30f, 5.20f)
+        set(v) { prefs.edit().putFloat("drag_offset_cells_v12", v.coerceIn(0.30f, 5.20f)).apply() }
 
     fun getOffsetYPx(rect: RectF = boardRect): Float {
         val cellH = (rect.height() / 8f).coerceAtLeast(50f)
@@ -49,16 +48,16 @@ class ConfigStore(context: Context) {
     }
 
     var dragOffsetX: Float
-        get() = prefs.getFloat("drag_offset_x_v11", 0f)
-        set(v) { prefs.edit().putFloat("drag_offset_x_v11", v.coerceIn(-120f, 120f)).apply() }
+        get() = prefs.getFloat("drag_offset_x_v12", 0f)
+        set(v) { prefs.edit().putFloat("drag_offset_x_v12", v.coerceIn(-120f, 120f)).apply() }
 
     var dragGainX: Float
-        get() = prefs.getFloat("drag_gain_x_v11", 1.30f).coerceIn(0.70f, 1.75f)
-        set(v) { prefs.edit().putFloat("drag_gain_x_v11", v.coerceIn(0.70f, 1.75f)).apply() }
+        get() = prefs.getFloat("drag_gain_x_v12", 1.30f).coerceIn(0.70f, 1.75f)
+        set(v) { prefs.edit().putFloat("drag_gain_x_v12", v.coerceIn(0.70f, 1.75f)).apply() }
 
     var dragGainY: Float
-        get() = prefs.getFloat("drag_gain_y_v11", 1.25f).coerceIn(0.70f, 1.75f)
-        set(v) { prefs.edit().putFloat("drag_gain_y_v11", v.coerceIn(0.70f, 1.75f)).apply() }
+        get() = prefs.getFloat("drag_gain_y_v12", 1.25f).coerceIn(0.70f, 1.75f)
+        set(v) { prefs.edit().putFloat("drag_gain_y_v12", v.coerceIn(0.70f, 1.75f)).apply() }
 
     var trayScale: Float
         get() = prefs.getFloat("tray_scale", 0.39f).coerceIn(0.28f, 0.62f)
@@ -109,7 +108,7 @@ class ConfigStore(context: Context) {
         set(v) { prefs.edit().putInt("empty_b", v).apply() }
 
     fun resetDragPhysics() {
-        dragOffsetCells = 1.75f
+        dragOffsetCells = 1.80f
         dragOffsetX = 0f
         dragGainX = 1.30f
         dragGainY = 1.25f

@@ -44,14 +44,13 @@ class BlitzAutoService : AccessibilityService() {
         )
     }
 
-    // Kéo 2 nhịp ổn định nhất trên Samsung + cho phép chụp đo vị trí gạch thật giữa nhịp giữ
     fun performDrag(
         startX: Float,
         startY: Float,
         endX: Float,
         endY: Float,
         durationMs: Long = 410L,
-        holdMs: Long = 220L,
+        holdMs: Long = 260L,
         onHoldStarted: (() -> Unit)? = null,
         onFinished: (() -> Unit)? = null
     ): Boolean {
@@ -68,7 +67,7 @@ class BlitzAutoService : AccessibilityService() {
                 override fun onCompleted(g: GestureDescription?) {
                     onHoldStarted?.invoke()
                     val holdPath = Path().apply { moveTo(ex, ey) }
-                    val holdStroke = dragStroke.continueStroke(holdPath, 0L, holdMs.coerceAtLeast(160L), false)
+                    val holdStroke = dragStroke.continueStroke(holdPath, 0L, holdMs.coerceAtLeast(180L), false)
                     val ok2 = dispatchGesture(
                         GestureDescription.Builder().addStroke(holdStroke).build(),
                         object : GestureResultCallback() {
@@ -94,14 +93,13 @@ class BlitzAutoService : AccessibilityService() {
         )
     }
 
-    // Kéo bám đích vòng kín KHÔNG BAO GIỜ chặn luồng chính trong onCompleted
     fun performGuidedDrag(
         startX: Float,
         startY: Float,
         estEndX: Float,
         estEndY: Float,
-        dragMs: Long = 330L,
-        settleMs: Long = 260L,
+        dragMs: Long = 320L,
+        settleMs: Long = 320L,
         onSettleStarted: () -> Unit,
         getCorrection: () -> Pair<Float, Float>?,
         onFinished: (() -> Unit)? = null
@@ -119,7 +117,7 @@ class BlitzAutoService : AccessibilityService() {
                 override fun onCompleted(g1: GestureDescription?) {
                     onSettleStarted()
                     val p2 = Path().apply { moveTo(ex1, ey1) }
-                    val s2 = s1.continueStroke(p2, 0L, settleMs.coerceAtLeast(220L), true)
+                    val s2 = s1.continueStroke(p2, 0L, settleMs.coerceAtLeast(280L), true)
                     val ok2 = dispatchGesture(
                         GestureDescription.Builder().addStroke(s2).build(),
                         object : GestureResultCallback() {
@@ -129,10 +127,10 @@ class BlitzAutoService : AccessibilityService() {
                                     hypot((corr.first - ex1).toDouble(), (corr.second - ey1).toDouble())
                                 } else 0.0
 
-                                if (corr != null && moveDist > 8.0) {
+                                if (corr != null && moveDist > 7.0) {
                                     val ex2 = corr.first.coerceAtLeast(4f)
                                     val ey2 = corr.second.coerceAtLeast(4f)
-                                    val corrDur = (130L + (moveDist * 0.45).toLong()).coerceIn(140L, 280L)
+                                    val corrDur = (140L + (moveDist * 0.45).toLong()).coerceIn(150L, 280L)
                                     val p3 = Path().apply { moveTo(ex1, ey1); lineTo(ex2, ey2) }
                                     val s3 = s2.continueStroke(p3, 0L, corrDur, true)
                                     val ok3 = dispatchGesture(
@@ -140,7 +138,7 @@ class BlitzAutoService : AccessibilityService() {
                                         object : GestureResultCallback() {
                                             override fun onCompleted(g3: GestureDescription?) {
                                                 val p4 = Path().apply { moveTo(ex2, ey2) }
-                                                val s4 = s3.continueStroke(p4, 0L, 165L, false)
+                                                val s4 = s3.continueStroke(p4, 0L, 200L, false)
                                                 val ok4 = dispatchGesture(
                                                     GestureDescription.Builder().addStroke(s4).build(),
                                                     object : GestureResultCallback() {
@@ -167,7 +165,7 @@ class BlitzAutoService : AccessibilityService() {
                                     if (!ok3) { lastResult = "FAIL_CORR"; onFinished?.invoke() }
                                 } else {
                                     val p3 = Path().apply { moveTo(ex1, ey1) }
-                                    val s3 = s2.continueStroke(p3, 0L, 110L, false)
+                                    val s3 = s2.continueStroke(p3, 0L, 120L, false)
                                     val ok3 = dispatchGesture(
                                         GestureDescription.Builder().addStroke(s3).build(),
                                         object : GestureResultCallback() {
@@ -203,7 +201,6 @@ class BlitzAutoService : AccessibilityService() {
         )
     }
 
-    // Đo 1 điểm cực gọn (chỉ 3 nhịp: tới điểm đo -> giữ 240ms -> trả về khay nhả) tránh lỗi 5 nhịp bị Samsung hủy
     fun performSingleProbe(
         sx: Float,
         sy: Float,
@@ -222,7 +219,7 @@ class BlitzAutoService : AccessibilityService() {
                 override fun onCompleted(g1: GestureDescription?) {
                     onHoldAtTarget()
                     val p2 = Path().apply { moveTo(tx, ty) }
-                    val s2 = s1.continueStroke(p2, 0L, 250L, true)
+                    val s2 = s1.continueStroke(p2, 0L, 320L, true)
                     val ok2 = dispatchGesture(
                         GestureDescription.Builder().addStroke(s2).build(),
                         object : GestureResultCallback() {

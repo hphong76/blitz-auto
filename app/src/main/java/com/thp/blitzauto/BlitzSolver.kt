@@ -447,15 +447,18 @@ object BlitzSolver {
         return null
     }
 
-    // Định vị gạch đang bay siêu tốc (< 6ms bằng IntArray), hỗ trợ cả khối nhiều màu gắn ngọc
+    // Định vị gạch đang bay bằng So khớp Khuôn hình 2D (Integral Image) -> miễn nhiễm dải sáng nổ hàng & bóng mờ!
     fun locateFloatingBlock(
         beforeBmp: Bitmap,
         hoverBmp: Bitmap,
         piece: Piece,
-        boardRect: RectF
+        boardRect: RectF,
+        hintCenterX: Float = -1f,
+        hintCenterY: Float = -1f
     ): FloatingLocateResult? {
-        if (beforeBmp.isRecycled || hoverBmp.isRecycled) return null
+        if (beforeBmp.isRecycled || hoverBmp.isRecycled || piece.cells.isEmpty()) return null
         if (beforeBmp.width != hoverBmp.width || beforeBmp.height != hoverBmp.height) return null
+
         val w = hoverBmp.width
         val h = hoverBmp.height
         val cellW = boardRect.width() / 8f
@@ -463,10 +466,10 @@ object BlitzSolver {
         val expW = piece.cols * cellW
         val expH = piece.rows * cellH
 
-        val roiL = (boardRect.left - cellW * 1.8f).toInt().coerceIn(4, w - 30)
-        val roiR = (boardRect.right + cellW * 1.8f).toInt().coerceIn(roiL + 24, w - 4)
-        val roiT = (boardRect.top - cellH * 2.0f).toInt().coerceIn(4, h - 30)
-        val roiB = (boardRect.bottom + cellH * 3.0f).toInt().coerceIn(roiT + 24, h - 4)
+        val roiL = (boardRect.left - cellW * 1.6f).toInt().coerceIn(4, w - 32)
+        val roiR = (boardRect.right + cellW * 1.6f).toInt().coerceIn(roiL + 28, w - 4)
+        val roiT = (boardRect.top - cellH * 1.8f).toInt().coerceIn(4, h - 32)
+        val roiB = (boardRect.bottom + cellH * 2.6f).toInt().coerceIn(roiT + 28, h - 4)
         val roiW = roiR - roiL + 1
         val roiH = roiB - roiT + 1
 
@@ -480,14 +483,17 @@ object BlitzSolver {
         val exT = (piece.bounds.top - 24f - roiT).toInt()
         val exB = (piece.bounds.bottom + 24f - roiT).toInt()
 
-        val step = 4
+        val step = 8
         val mw = (roiW - 1) / step + 1
         val mh = (roiH - 1) / step + 1
-        if (mw < 8 || mh < 8) return null
+        val cwG = cellW / step
+        val chG = cellH / step
+        val maxGx0 = mw - (piece.cols * cwG).toInt() - 1
+        val maxGy0 = mh - (piece.rows * chG).toInt() - 1
+        if (maxGx0 <= 1 || maxGy0 <= 1) return null
 
-        val mask = BooleanArray(mw * mh)
-        val sampledPx = IntArray(mw * mh)
-        val minLum = (piece.avgLum * 0.65f).coerceAtLeast(78f)
+        val fgScore = FloatArray(mw * mh)
+        val minSolidLum = (piece.avgLum * 0.68f).coerceAtLeast(88f)
 
         for (gy in 0 until mh) {
             val ly = (gy * step).coerceAtMost(roiH - 1)
@@ -502,97 +508,115 @@ object BlitzSolver {
                 val pH = hoverBuf[rOff + lx]
                 val hr = Color.red(pH); val hg = Color.green(pH); val hb = Color.blue(pH)
                 val diff = rgbDist(hr, hg, hb, Color.red(pB), Color.green(pB), Color.blue(pB))
-                if (diff < 34.0) continue
+                if (diff < 32.0) continue
 
                 val hLum = pixelLum(pH)
                 val hCh = pixelChroma(pH)
-                val matchMain = rgbDist(hr, hg, hb, piece.avgR, piece.avgG, piece.avgB) < 105.0
-                // Chấp nhận cả ô gắn ngọc sáng màu khác (trắng/vàng/cyan) nhưng lọc sạch bóng mờ tối!
-                if (hLum >= minLum && (matchMain || hCh >= 45 || hLum >= 175.0)) {
-                    mask[mOff + gx] = true
-                    sampledPx[mOff + gx] = pH
+                val colErr = rgbDist(hr, hg, hb, piece.avgR, piece.avgG, piece.avgB)
+
+                fgScore[mOff + gx] = when {
+                    hLum >= minSolidLum && colErr < 65.0 -> 1.25f
+                    hLum >= minSolidLum && colErr < 105.0 -> 0.90f
+                    hLum >= minSolidLum && (hCh >= 48 || hLum >= 175.0) -> 0.55f
+                    else -> 0.12f
                 }
             }
         }
 
-        val visited = BooleanArray(mw * mh)
-        val queue = IntArray(mw * mh)
-        var bestScore = -1.0
-        var bestLen = 0
-        var bestMinX = 0; var bestMaxX = 0
-        var bestMinY = 0; var bestMaxY = 0
+        // Xây bảng tích phân 2D để chấm điểm bất kỳ ô nào trong O(1)
+        val iw = mw + 1
+        val integ = FloatArray((mw + 1) * (mh + 1))
+        for (gy in 0 until mh) {
+            var rowSum = 0f
+            val mOff = gy * mw
+            val prevRow = gy * iw
+            val curRow = (gy + 1) * iw
+            for (gx in 0 until mw) {
+                rowSum += fgScore[mOff + gx]
+                integ[curRow + gx + 1] = integ[prevRow + gx + 1] + rowSum
+            }
+        }
 
-        for (i in mask.indices) {
-            if (!mask[i] || visited[i]) continue
-            var qh = 0; var qt = 0
-            var cMinX = Int.MAX_VALUE; var cMaxX = -1
-            var cMinY = Int.MAX_VALUE; var cMaxY = -1
-            var sLum = 0.0; var sCh = 0L
-            visited[i] = true
-            queue[qt++] = i
+        fun rectAvg(x0: Int, y0: Int, x1: Int, y1: Int): Float {
+            val ax0 = x0.coerceIn(0, mw - 1)
+            val ay0 = y0.coerceIn(0, mh - 1)
+            val ax1 = x1.coerceIn(ax0, mw - 1)
+            val ay1 = y1.coerceIn(ay0, mh - 1)
+            val s = integ[(ay1 + 1) * iw + (ax1 + 1)] -
+                integ[ay0 * iw + (ax1 + 1)] -
+                integ[(ay1 + 1) * iw + ax0] +
+                integ[ay0 * iw + ax0]
+            return s / ((ax1 - ax0 + 1) * (ay1 - ay0 + 1)).coerceAtLeast(1)
+        }
 
-            while (qh < qt) {
-                val cur = queue[qh++]
-                val gx = cur % mw
-                val gy = cur / mw
-                if (gx < cMinX) cMinX = gx
-                if (gx > cMaxX) cMaxX = gx
-                if (gy < cMinY) cMinY = gy
-                if (gy > cMaxY) cMaxY = gy
+        val occ = Array(piece.rows) { BooleanArray(piece.cols) }
+        for ((pr, pc) in piece.cells) {
+            if (pr in 0 until piece.rows && pc in 0 until piece.cols) occ[pr][pc] = true
+        }
+        val holeCount = piece.rows * piece.cols - piece.cells.size
 
-                val p = sampledPx[cur]
-                sLum += pixelLum(p)
-                sCh += pixelChroma(p)
-
-                for (dy in -2..2) {
-                    val ny = gy + dy
-                    if (ny !in 0 until mh) continue
-                    val nRow = ny * mw
-                    for (dx in -2..2) {
-                        val nx = gx + dx
-                        if (nx !in 0 until mw) continue
-                        val ni = nRow + nx
-                        if (mask[ni] && !visited[ni]) {
-                            visited[ni] = true
-                            queue[qt++] = ni
-                        }
-                    }
+        fun evalTemplateAt(gx0: Int, gy0: Int): Pair<Float, Float> {
+            var occSum = 0f
+            var holeSum = 0f
+            for (rr in 0 until piece.rows) {
+                val cy0 = (gy0 + (rr + 0.16f) * chG).toInt()
+                val cy1 = (gy0 + (rr + 0.84f) * chG).toInt()
+                for (cc in 0 until piece.cols) {
+                    val cx0 = (gx0 + (cc + 0.16f) * cwG).toInt()
+                    val cx1 = (gx0 + (cc + 0.84f) * cwG).toInt()
+                    val avg = rectAvg(cx0, cy0, cx1, cy1)
+                    if (occ[rr][cc]) occSum += avg else holeSum += avg
                 }
             }
+            val occMean = occSum / piece.cells.size
+            val holeMean = if (holeCount > 0) holeSum / holeCount else 0f
+            var score = occMean - 0.42f * holeMean
+            if (hintCenterX > 0f && hintCenterY > 0f) {
+                val cx = roiL + (gx0 + piece.cols * cwG * 0.5f) * step
+                val cy = roiT + (gy0 + piece.rows * chG * 0.5f) * step
+                val dist = hypot((cx - hintCenterX).toDouble(), (cy - hintCenterY).toDouble()).toFloat()
+                score -= dist * 0.00018f
+            }
+            return Pair(score, occMean)
+        }
 
-            if (qt >= 14) {
-                val avgL = sLum / qt
-                val avgC = sCh.toDouble() / qt
-                val sc = qt.toDouble() * (1.0 + avgC / 30.0) * (avgL / 100.0)
+        // Quét thô bước 2 (16px) rồi tinh chỉnh bước 1 (8px) quanh đỉnh cao nhất
+        var bestGx = -1; var bestGy = -1
+        var bestScore = -999f; var bestOcc = 0f
+
+        var gy = 0
+        while (gy <= maxGy0) {
+            var gx = 0
+            while (gx <= maxGx0) {
+                val (sc, om) = evalTemplateAt(gx, gy)
                 if (sc > bestScore) {
-                    bestScore = sc
-                    bestLen = qt
-                    bestMinX = cMinX; bestMaxX = cMaxX
-                    bestMinY = cMinY; bestMaxY = cMaxY
+                    bestScore = sc; bestOcc = om; bestGx = gx; bestGy = gy
+                }
+                gx += 2
+            }
+            gy += 2
+        }
+
+        if (bestGx < 0) return null
+
+        val fMinX = (bestGx - 3).coerceAtLeast(0)
+        val fMaxX = (bestGx + 3).coerceAtMost(maxGx0)
+        val fMinY = (bestGy - 3).coerceAtLeast(0)
+        val fMaxY = (bestGy + 3).coerceAtMost(maxGy0)
+        for (ry in fMinY..fMaxY) {
+            for (rx in fMinX..fMaxX) {
+                val (sc, om) = evalTemplateAt(rx, ry)
+                if (sc > bestScore) {
+                    bestScore = sc; bestOcc = om; bestGx = rx; bestGy = ry
                 }
             }
         }
 
-        val minNeeded = ((piece.cells.size * (cellW / step) * (cellH / step)) * 0.18f).toInt().coerceAtLeast(18)
-        if (bestLen < minNeeded) return null
+        if (bestOcc < 0.42f) return null
 
-        val fMinX = roiL + bestMinX * step
-        val fMaxX = roiL + bestMaxX * step
-        val fMinY = roiT + bestMinY * step
-        val fMaxY = roiT + bestMaxY * step
-        val boxW = (fMaxX - fMinX + step).toFloat()
-        val boxH = (fMaxY - fMinY + step).toFloat()
-
-        val wRatio = boxW / expW
-        val hRatio = boxH / expH
-        if (wRatio !in 0.45f..1.55f || hRatio !in 0.45f..1.55f) return null
-
-        return FloatingLocateResult(
-            centerX = (fMinX + fMaxX) / 2f,
-            centerY = (fMinY + fMaxY) / 2f,
-            boxW = boxW,
-            boxH = boxH
-        )
+        val centerX = roiL + (bestGx + piece.cols * cwG * 0.5f) * step
+        val centerY = roiT + (bestGy + piece.rows * chG * 0.5f) * step
+        return FloatingLocateResult(centerX, centerY, expW, expH)
     }
 
     fun countChangedSamples(bmp1: Bitmap, bmp2: Bitmap, boardRect: RectF, trayRect: RectF): Int {
