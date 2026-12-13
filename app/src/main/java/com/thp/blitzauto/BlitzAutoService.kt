@@ -44,13 +44,15 @@ class BlitzAutoService : AccessibilityService() {
         )
     }
 
+    // Kéo 2 nhịp ổn định nhất trên Samsung + cho phép chụp đo vị trí gạch thật giữa nhịp giữ
     fun performDrag(
         startX: Float,
         startY: Float,
         endX: Float,
         endY: Float,
-        durationMs: Long = 430L,
-        holdMs: Long = 210L,
+        durationMs: Long = 410L,
+        holdMs: Long = 220L,
+        onHoldStarted: (() -> Unit)? = null,
         onFinished: (() -> Unit)? = null
     ): Boolean {
         val sx = startX.coerceAtLeast(4f)
@@ -59,13 +61,14 @@ class BlitzAutoService : AccessibilityService() {
         val ey = endY.coerceAtLeast(4f)
 
         val movePath = Path().apply { moveTo(sx, sy); lineTo(ex, ey) }
-        val dragStroke = GestureDescription.StrokeDescription(movePath, 0L, durationMs.coerceAtLeast(300L), true)
+        val dragStroke = GestureDescription.StrokeDescription(movePath, 0L, durationMs.coerceAtLeast(280L), true)
         return dispatchGesture(
             GestureDescription.Builder().addStroke(dragStroke).build(),
             object : GestureResultCallback() {
                 override fun onCompleted(g: GestureDescription?) {
+                    onHoldStarted?.invoke()
                     val holdPath = Path().apply { moveTo(ex, ey) }
-                    val holdStroke = dragStroke.continueStroke(holdPath, 0L, holdMs.coerceAtLeast(140L), false)
+                    val holdStroke = dragStroke.continueStroke(holdPath, 0L, holdMs.coerceAtLeast(160L), false)
                     val ok2 = dispatchGesture(
                         GestureDescription.Builder().addStroke(holdStroke).build(),
                         object : GestureResultCallback() {
@@ -91,13 +94,14 @@ class BlitzAutoService : AccessibilityService() {
         )
     }
 
+    // Kéo bám đích vòng kín KHÔNG BAO GIỜ chặn luồng chính trong onCompleted
     fun performGuidedDrag(
         startX: Float,
         startY: Float,
         estEndX: Float,
         estEndY: Float,
-        dragMs: Long = 340L,
-        settleMs: Long = 240L,
+        dragMs: Long = 330L,
+        settleMs: Long = 260L,
         onSettleStarted: () -> Unit,
         getCorrection: () -> Pair<Float, Float>?,
         onFinished: (() -> Unit)? = null
@@ -108,14 +112,14 @@ class BlitzAutoService : AccessibilityService() {
         val ey1 = estEndY.coerceAtLeast(4f)
 
         val p1 = Path().apply { moveTo(sx, sy); lineTo(ex1, ey1) }
-        val s1 = GestureDescription.StrokeDescription(p1, 0L, dragMs.coerceAtLeast(260L), true)
+        val s1 = GestureDescription.StrokeDescription(p1, 0L, dragMs.coerceAtLeast(250L), true)
         return dispatchGesture(
             GestureDescription.Builder().addStroke(s1).build(),
             object : GestureResultCallback() {
                 override fun onCompleted(g1: GestureDescription?) {
                     onSettleStarted()
                     val p2 = Path().apply { moveTo(ex1, ey1) }
-                    val s2 = s1.continueStroke(p2, 0L, settleMs.coerceAtLeast(190L), true)
+                    val s2 = s1.continueStroke(p2, 0L, settleMs.coerceAtLeast(220L), true)
                     val ok2 = dispatchGesture(
                         GestureDescription.Builder().addStroke(s2).build(),
                         object : GestureResultCallback() {
@@ -125,10 +129,10 @@ class BlitzAutoService : AccessibilityService() {
                                     hypot((corr.first - ex1).toDouble(), (corr.second - ey1).toDouble())
                                 } else 0.0
 
-                                if (corr != null && moveDist > 7.0) {
+                                if (corr != null && moveDist > 8.0) {
                                     val ex2 = corr.first.coerceAtLeast(4f)
                                     val ey2 = corr.second.coerceAtLeast(4f)
-                                    val corrDur = (130L + (moveDist * 0.45).toLong()).coerceIn(140L, 300L)
+                                    val corrDur = (130L + (moveDist * 0.45).toLong()).coerceIn(140L, 280L)
                                     val p3 = Path().apply { moveTo(ex1, ey1); lineTo(ex2, ey2) }
                                     val s3 = s2.continueStroke(p3, 0L, corrDur, true)
                                     val ok3 = dispatchGesture(
@@ -136,7 +140,7 @@ class BlitzAutoService : AccessibilityService() {
                                         object : GestureResultCallback() {
                                             override fun onCompleted(g3: GestureDescription?) {
                                                 val p4 = Path().apply { moveTo(ex2, ey2) }
-                                                val s4 = s3.continueStroke(p4, 0L, 175L, false)
+                                                val s4 = s3.continueStroke(p4, 0L, 165L, false)
                                                 val ok4 = dispatchGesture(
                                                     GestureDescription.Builder().addStroke(s4).build(),
                                                     object : GestureResultCallback() {
@@ -163,7 +167,7 @@ class BlitzAutoService : AccessibilityService() {
                                     if (!ok3) { lastResult = "FAIL_CORR"; onFinished?.invoke() }
                                 } else {
                                     val p3 = Path().apply { moveTo(ex1, ey1) }
-                                    val s3 = s2.continueStroke(p3, 0L, 115L, false)
+                                    val s3 = s2.continueStroke(p3, 0L, 110L, false)
                                     val ok3 = dispatchGesture(
                                         GestureDescription.Builder().addStroke(s3).build(),
                                         object : GestureResultCallback() {
@@ -199,74 +203,47 @@ class BlitzAutoService : AccessibilityService() {
         )
     }
 
-    fun performPhysicsProbe(
+    // Đo 1 điểm cực gọn (chỉ 3 nhịp: tới điểm đo -> giữ 240ms -> trả về khay nhả) tránh lỗi 5 nhịp bị Samsung hủy
+    fun performSingleProbe(
         sx: Float,
         sy: Float,
-        ax: Float,
-        ay: Float,
-        bx: Float,
-        by: Float,
-        cx: Float,
-        cy: Float,
-        onHoldA: () -> Unit,
-        onHoldB: () -> Unit,
+        tx: Float,
+        ty: Float,
+        retX: Float,
+        retY: Float,
+        onHoldAtTarget: () -> Unit,
         onFinished: (String) -> Unit
     ): Boolean {
-        val p1 = Path().apply { moveTo(sx, sy); lineTo(ax, ay) }
-        val s1 = GestureDescription.StrokeDescription(p1, 0L, 280L, true)
+        val p1 = Path().apply { moveTo(sx, sy); lineTo(tx, ty) }
+        val s1 = GestureDescription.StrokeDescription(p1, 0L, 260L, true)
         return dispatchGesture(
             GestureDescription.Builder().addStroke(s1).build(),
             object : GestureResultCallback() {
                 override fun onCompleted(g1: GestureDescription?) {
-                    onHoldA()
-                    val p2 = Path().apply { moveTo(ax, ay) }
+                    onHoldAtTarget()
+                    val p2 = Path().apply { moveTo(tx, ty) }
                     val s2 = s1.continueStroke(p2, 0L, 250L, true)
                     val ok2 = dispatchGesture(
                         GestureDescription.Builder().addStroke(s2).build(),
                         object : GestureResultCallback() {
                             override fun onCompleted(g2: GestureDescription?) {
-                                val p3 = Path().apply { moveTo(ax, ay); lineTo(bx, by) }
-                                val s3 = s2.continueStroke(p3, 0L, 240L, true)
+                                val p3 = Path().apply { moveTo(tx, ty); lineTo(retX, retY) }
+                                val s3 = s2.continueStroke(p3, 0L, 260L, false)
                                 val ok3 = dispatchGesture(
                                     GestureDescription.Builder().addStroke(s3).build(),
                                     object : GestureResultCallback() {
-                                        override fun onCompleted(g3: GestureDescription?) {
-                                            onHoldB()
-                                            val p4 = Path().apply { moveTo(bx, by) }
-                                            val s4 = s3.continueStroke(p4, 0L, 250L, true)
-                                            val ok4 = dispatchGesture(
-                                                GestureDescription.Builder().addStroke(s4).build(),
-                                                object : GestureResultCallback() {
-                                                    override fun onCompleted(g4: GestureDescription?) {
-                                                        val p5 = Path().apply { moveTo(bx, by); lineTo(cx, cy) }
-                                                        val s5 = s4.continueStroke(p5, 0L, 260L, false)
-                                                        val ok5 = dispatchGesture(
-                                                            GestureDescription.Builder().addStroke(s5).build(),
-                                                            object : GestureResultCallback() {
-                                                                override fun onCompleted(g5: GestureDescription?) = onFinished("PROBE_OK")
-                                                                override fun onCancelled(g5: GestureDescription?) = onFinished("CANCEL_RET")
-                                                            },
-                                                            null
-                                                        )
-                                                        if (!ok5) onFinished("FAIL_RET")
-                                                    }
-                                                    override fun onCancelled(g4: GestureDescription?) = onFinished("CANCEL_B")
-                                                },
-                                                null
-                                            )
-                                            if (!ok4) onFinished("FAIL_B")
-                                        }
-                                        override fun onCancelled(g3: GestureDescription?) = onFinished("CANCEL_AB")
+                                        override fun onCompleted(g3: GestureDescription?) = onFinished("OK")
+                                        override fun onCancelled(g3: GestureDescription?) = onFinished("CANCEL_RET")
                                     },
                                     null
                                 )
-                                if (!ok3) onFinished("FAIL_AB")
+                                if (!ok3) onFinished("FAIL_RET")
                             }
-                            override fun onCancelled(g2: GestureDescription?) = onFinished("CANCEL_A")
+                            override fun onCancelled(g2: GestureDescription?) = onFinished("CANCEL_HOLD")
                         },
                         null
                     )
-                    if (!ok2) onFinished("FAIL_A")
+                    if (!ok2) onFinished("FAIL_HOLD")
                 }
                 override fun onCancelled(g1: GestureDescription?) = onFinished("CANCEL_START")
             },

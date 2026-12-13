@@ -62,7 +62,7 @@ class MainActivity : Activity() {
             setOnClickListener { onClick() }
         }
 
-        root.addView(titleText("⚡ BLITZ AUTO v1.0 • BLOCK BLITZ"))
+        root.addView(titleText("⚡ BLITZ AUTO v1.1 • BLOCK BLITZ"))
 
         tvOverlayStatus = labelText("1. Quyền nổi Overlay: ...")
         root.addView(tvOverlayStatus)
@@ -70,7 +70,7 @@ class MainActivity : Activity() {
             startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
         })
 
-        tvAccStatus = labelText("2. Dịch vụ Hỗ trợ (BlitzAuto v1.0): ...")
+        tvAccStatus = labelText("2. Dịch vụ Hỗ trợ (BlitzAuto v1.1): ...")
         root.addView(tvAccStatus)
         root.addView(styledBtn("Mở Cài Đặt Dịch Vụ Hỗ Trợ", Color.rgb(42, 72, 120)) {
             startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
@@ -125,11 +125,11 @@ class MainActivity : Activity() {
 
         val tvGainX = labelText("Lực kéo ngang (GainX): ${"%.2f".format(cfg.dragGainX)}")
         val sbGainX = SeekBar(this).apply {
-            max = 100
-            progress = ((cfg.dragGainX - 0.65f) * 100f).toInt().coerceIn(0, 100)
+            max = 105
+            progress = ((cfg.dragGainX - 0.70f) * 100f).toInt().coerceIn(0, 100)
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(s: SeekBar?, p: Int, f: Boolean) {
-                    val v = 0.65f + p / 100f; cfg.dragGainX = v
+                    val v = 0.70f + p / 100f; cfg.dragGainX = v
                     tvGainX.text = "Lực kéo ngang (GainX): ${"%.2f".format(v)}"
                 }
                 override fun onStartTrackingTouch(s: SeekBar?) {}
@@ -140,11 +140,11 @@ class MainActivity : Activity() {
 
         val tvGainY = labelText("Lực kéo dọc (GainY): ${"%.2f".format(cfg.dragGainY)}")
         val sbGainY = SeekBar(this).apply {
-            max = 100
-            progress = ((cfg.dragGainY - 0.65f) * 100f).toInt().coerceIn(0, 100)
+            max = 105
+            progress = ((cfg.dragGainY - 0.70f) * 100f).toInt().coerceIn(0, 100)
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(s: SeekBar?, p: Int, f: Boolean) {
-                    val v = 0.65f + p / 100f; cfg.dragGainY = v
+                    val v = 0.70f + p / 100f; cfg.dragGainY = v
                     tvGainY.text = "Lực kéo dọc (GainY): ${"%.2f".format(v)}"
                 }
                 override fun onStartTrackingTouch(s: SeekBar?) {}
@@ -170,7 +170,7 @@ class MainActivity : Activity() {
 
         val tvDelay = labelText("Độ trễ sau thả gạch: ${cfg.moveDelayMs} ms")
         val sbDelay = SeekBar(this).apply {
-            max = 1000
+            max = 1050
             progress = (cfg.moveDelayMs - 200L).toInt().coerceIn(0, 1000)
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(s: SeekBar?, p: Int, f: Boolean) {
@@ -186,12 +186,12 @@ class MainActivity : Activity() {
         root.addView(styledBtn("🔄 Reset thông số lực kéo", Color.rgb(92, 74, 128)) {
             cfg.resetDragPhysics()
             sbOffsetY.progress = ((cfg.dragOffsetCells - 0.30f) * 20f).toInt().coerceIn(0, 98)
-            sbGainX.progress = ((cfg.dragGainX - 0.65f) * 100f).toInt().coerceIn(0, 100)
-            sbGainY.progress = ((cfg.dragGainY - 0.65f) * 100f).toInt().coerceIn(0, 100)
-            Toast.makeText(this, "Đã reset Y=1.85ô, Gx=1.00, Gy=1.00!", Toast.LENGTH_SHORT).show()
+            sbGainX.progress = ((cfg.dragGainX - 0.70f) * 100f).toInt().coerceIn(0, 100)
+            sbGainY.progress = ((cfg.dragGainY - 0.70f) * 100f).toInt().coerceIn(0, 100)
+            Toast.makeText(this, "Đã reset Y=1.75ô, Gx=1.30, Gy=1.25!", Toast.LENGTH_SHORT).show()
         })
 
-        root.addView(styledBtn("🚀 BẬT TOOL OVERLAY BLITZ v1.0", Color.rgb(24, 155, 92)) {
+        root.addView(styledBtn("🚀 BẬT TOOL OVERLAY BLITZ v1.1", Color.rgb(24, 155, 92)) {
             if (!Settings.canDrawOverlays(this)) {
                 Toast.makeText(this, "Bật Quyền Overlay (mục 1) trước!", Toast.LENGTH_SHORT).show()
                 return@styledBtn
@@ -214,7 +214,7 @@ class MainActivity : Activity() {
         val hasOverlay = Settings.canDrawOverlays(this)
         val hasAcc = BlitzAutoService.instance != null
         tvOverlayStatus.text = "1. Quyền nổi Overlay: " + if (hasOverlay) "✅ ĐÃ BẬT" else "❌ CHƯA BẬT"
-        tvAccStatus.text = "2. Dịch vụ Hỗ trợ (BlitzAuto v1.0): " + if (hasAcc) "✅ ĐÃ BẬT" else "❌ CHƯA BẬT"
+        tvAccStatus.text = "2. Dịch vụ Hỗ trợ (BlitzAuto v1.1): " + if (hasAcc) "✅ ĐÃ BẬT" else "❌ CHƯA BẬT"
     }
 
     @Deprecated("Deprecated in Java")

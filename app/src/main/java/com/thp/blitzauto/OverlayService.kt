@@ -78,6 +78,7 @@ class OverlayService : Service() {
 
     private val failedMoves = mutableSetOf<Triple<Int, Int, Int>>()
     private var retryTargetKey: Triple<Int, Int, Int>? = null
+    private var retryCorrectionDelta: Pair<Float, Float>? = null
     private var consecutiveFails = 0
     private var guidedCancelCount = 0
     private var noBoardTicks = 0
@@ -111,11 +112,11 @@ class OverlayService : Service() {
         val chId = "blitzauto_ch"
         val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         nm.createNotificationChannel(
-            NotificationChannel(chId, "BlitzAuto v1.0 Service", NotificationManager.IMPORTANCE_LOW)
+            NotificationChannel(chId, "BlitzAuto v1.1 Service", NotificationManager.IMPORTANCE_LOW)
         )
         val notif = Notification.Builder(this, chId)
-            .setContentTitle("BlitzAuto v1.0 • Block Blitz Pro")
-            .setContentText("Nhận khối chuẩn + Đo lực kéo 2 điểm + Bám đích trực tiếp")
+            .setContentTitle("BlitzAuto v1.1 • Block Blitz Pro")
+            .setContentText("Lực kéo Gx/Gy tự học + Bám đích không hủy")
             .setSmallIcon(android.R.drawable.ic_media_play)
             .build()
 
@@ -227,14 +228,13 @@ class OverlayService : Service() {
         }
     }
 
-    // Đợi đúng 1 khung hình MỚI sau thời điểm gọi (chống chụp ảnh cũ lúc viên gạch đang bay)
-    private fun captureFreshPostStopFrame(initialWaitMs: Long = 75L): Bitmap? {
+    private fun captureFreshPostStopFrame(initialWaitMs: Long = 80L): Bitmap? {
         urgentCapture = true
         try {
             Thread.sleep(initialWaitMs)
             val seq0 = frameSeq
             var waited = 0
-            while (frameSeq == seq0 && waited < 110) {
+            while (frameSeq == seq0 && waited < 95) {
                 Thread.sleep(15L)
                 waited += 15
             }
@@ -257,7 +257,7 @@ class OverlayService : Service() {
         val gyStr = "%.2f".format(cfg.dragGainY)
         val lockIcon = if (cfg.autoSyncFrame) "🔄" else "🔒"
         mainHandler.post {
-            headerText?.text = "⚡ BLITZ v1.0 $lockIcon Y:${yStr}ô Gx:$gxStr Gy:$gyStr"
+            headerText?.text = "⚡ BLITZ v1.1 $lockIcon Y:${yStr}ô Gx:$gxStr Gy:$gyStr"
         }
     }
 
@@ -285,6 +285,7 @@ class OverlayService : Service() {
             BlitzSolver.calibrateEmptyColor(snap, cfg.boardRect, cfg)
             failedMoves.clear()
             retryTargetKey = null
+            retryCorrectionDelta = null
             updateHeaderText()
             return true
         }
@@ -394,19 +395,19 @@ class OverlayService : Service() {
             background = GradientDrawable().apply {
                 setColor(Color.argb(242, 14, 20, 36))
                 cornerRadius = 22f
-                setStroke(3, Color.rgb(90, 225, 255))
+                setStroke(3, Color.rgb(90, 245, 195))
             }
         }
 
         val header = TextView(this).apply {
-            text = "⚡ BLITZ v1.0 🔒 Y:${"%.2f".format(cfg.dragOffsetCells)}ô Gx:${"%.2f".format(cfg.dragGainX)} Gy:${"%.2f".format(cfg.dragGainY)}"
-            setTextColor(Color.rgb(100, 235, 255))
+            text = "⚡ BLITZ v1.1 🔒 Y:${"%.2f".format(cfg.dragOffsetCells)}ô Gx:${"%.2f".format(cfg.dragGainX)} Gy:${"%.2f".format(cfg.dragGainY)}"
+            setTextColor(Color.rgb(100, 245, 200))
             textSize = 10.5f
         }
         headerText = header
 
         statusText = TextView(this).apply {
-            text = "1) Bấm 🎯 TỰ CĂN (hoặc KHUNG)  2) 🧲 ĐO KÉO  3) AUTO"
+            text = "v1.1 đã chuẩn hóa Gx:1.30! Bấm 🧲 ĐO KÉO rồi 1 NƯỚC."
             setTextColor(Color.rgb(225, 240, 255))
             textSize = 10.5f
         }
@@ -437,9 +438,10 @@ class OverlayService : Service() {
                 btnAutoSoi?.text = "👁 A-SOI"
                 btnAuto?.text = "⏹ DỪNG"
                 setSettledHudSnapshot(null)
-                failedMoves.clear(); retryTargetKey = null; consecutiveFails = 0; noBoardTicks = 0
+                failedMoves.clear(); retryTargetKey = null; retryCorrectionDelta = null
+                consecutiveFails = 0; noBoardTicks = 0
                 updateKeepScreenOn()
-                updateStatus("⚡ BlitzAuto đang chạy theo màn...")
+                updateStatus("⚡ BlitzAuto v1.1 đang chạy...")
                 runAutoLoop()
             } else {
                 btnAuto?.text = "▶ AUTO"
@@ -557,10 +559,11 @@ class OverlayService : Service() {
         wm.addView(root, params)
     }
 
+    // Đo lực kéo tách thành 2 cú ngắn 3-nhịp độc lập (không bị Samsung hủy như chuỗi 5 nhịp cũ)
     private fun runPhysicsCalibrationProbe() {
         val acc = BlitzAutoService.instance
         if (acc == null) {
-            updateStatus("⚠ Chưa bật Dịch vụ Hỗ trợ (BlitzAuto v1.0)!")
+            updateStatus("⚠ Chưa bật Dịch vụ Hỗ trợ (BlitzAuto v1.1)!")
             return
         }
         autoRunning = false; autoSoiRunning = false
@@ -568,7 +571,7 @@ class OverlayService : Service() {
         setSettledHudSnapshot(null); updateKeepScreenOn()
 
         busyWorker = true
-        updateStatus("🧲 Đang đo lực kéo Gx, Gy, LiftY (đừng chạm màn hình)...")
+        updateStatus("🧲 Đang đo điểm 1/2 (giữ yên màn hình)...")
 
         Thread {
             var beforeSnap: Bitmap? = null
@@ -581,7 +584,7 @@ class OverlayService : Service() {
                 val scan = BlitzSolver.scanScreen(beforeSnap, cfg)
                 val piece = scan.pieces.maxByOrNull { it.cells.size }
                 if (piece == null) {
-                    updateStatus("⚠ Không thấy gạch trong hộp khay! Bấm 🎯 TỰ CĂN trước.")
+                    updateStatus("⚠ Không thấy gạch trong hộp khay! Kiểm tra KHUNG.")
                     return@Thread
                 }
 
@@ -589,59 +592,51 @@ class OverlayService : Service() {
                 val cellH = boardNow.height() / 8f
                 val sx = piece.pickX; val sy = piece.pickY
 
-                val ax = (boardNow.centerX() + if (sx < boardNow.centerX()) -75f else 75f)
-                    .coerceIn(boardNow.left + 85f, boardNow.right - 85f)
-                val ay = (boardNow.bottom + cellH * 0.55f).coerceIn(boardNow.centerY(), screenH - 120f)
+                val ax = (boardNow.centerX() - 95f).coerceIn(boardNow.left + 90f, boardNow.right - 90f)
+                val ay = (boardNow.bottom + cellH * 0.40f).coerceIn(boardNow.centerY(), screenH - 130f)
 
-                val bx = (ax + if (ax > boardNow.centerX()) -165f else 165f)
-                    .coerceIn(boardNow.left + 65f, boardNow.right - 65f)
-                val by = (ay - cellH * 2.15f).coerceAtLeast(boardNow.top + cellH * 0.85f)
+                val bx = (boardNow.centerX() + 95f).coerceIn(boardNow.left + 90f, boardNow.right - 90f)
+                val by = (ay - cellH * 1.95f).coerceAtLeast(boardNow.top + cellH * 1.0f)
 
-                val cx = sx.coerceIn(20f, screenW - 20f)
-                val cy = (sy + 65f).coerceAtMost(screenH - 30f)
-
-                val locARef = AtomicReference<FloatingLocateResult?>(null)
-                val locBRef = AtomicReference<FloatingLocateResult?>(null)
-                val probeRes = AtomicReference("TIMEOUT")
-                val doneLatch = CountDownLatch(1)
+                val retX = sx.coerceIn(24f, screenW - 24f)
+                val retY = (sy + 60f).coerceAtMost(screenH - 30f)
                 val refSnap = beforeSnap
 
-                mainHandler.post {
-                    val ok = acc.performPhysicsProbe(
-                        sx, sy, ax, ay, bx, by, cx, cy,
-                        onHoldA = {
-                            Thread {
-                                val snapA = captureFreshPostStopFrame(80L)
-                                if (snapA != null && !refSnap.isRecycled) {
-                                    locARef.set(BlitzSolver.locateFloatingBlock(refSnap, snapA, piece, boardNow))
-                                }
-                                snapA?.recycle()
-                            }.start()
-                        },
-                        onHoldB = {
-                            Thread {
-                                val snapB = captureFreshPostStopFrame(80L)
-                                if (snapB != null && !refSnap.isRecycled) {
-                                    locBRef.set(BlitzSolver.locateFloatingBlock(refSnap, snapB, piece, boardNow))
-                                }
-                                snapB?.recycle()
-                            }.start()
-                        },
-                        onFinished = { code -> probeRes.set(code); doneLatch.countDown() }
-                    )
-                    if (!ok) { probeRes.set("DISPATCH_FAIL"); doneLatch.countDown() }
+                fun runOneProbe(tx: Float, ty: Float): Pair<FloatingLocateResult?, String> {
+                    val locRef = AtomicReference<FloatingLocateResult?>(null)
+                    val codeRef = AtomicReference("TIMEOUT")
+                    val latch = CountDownLatch(1)
+                    mainHandler.post {
+                        val ok = acc.performSingleProbe(
+                            sx, sy, tx, ty, retX, retY,
+                            onHoldAtTarget = {
+                                Thread {
+                                    val snap = captureFreshPostStopFrame(85L)
+                                    if (snap != null && !refSnap.isRecycled) {
+                                        locRef.set(BlitzSolver.locateFloatingBlock(refSnap, snap, piece, boardNow))
+                                    }
+                                    snap?.recycle()
+                                }.start()
+                            },
+                            onFinished = { code -> codeRef.set(code); latch.countDown() }
+                        )
+                        if (!ok) { codeRef.set("DISPATCH_FAIL"); latch.countDown() }
+                    }
+                    latch.await(2200L, TimeUnit.MILLISECONDS)
+                    return Pair(locRef.get(), codeRef.get())
                 }
 
-                doneLatch.await(3800L, TimeUnit.MILLISECONDS)
-                Thread.sleep(130L)
+                val (locA, codeA) = runOneProbe(ax, ay)
+                Thread.sleep(320L)
+                updateStatus("🧲 Đang đo điểm 2/2...")
+                val (locB, codeB) = runOneProbe(bx, by)
+                Thread.sleep(160L)
 
-                val locA = locARef.get()
-                val locB = locBRef.get()
                 if (locA != null && locB != null) {
                     val rawGx = (locB.centerX - locA.centerX) / (bx - ax)
                     val rawGy = (locB.centerY - locA.centerY) / (by - ay)
-                    val gx = if (rawGx in 0.70f..1.65f) rawGx else 1.00f
-                    val gy = if (rawGy in 0.70f..1.65f) rawGy else 1.00f
+                    val gx = if (rawGx in 0.72f..1.72f) rawGx else cfg.dragGainX
+                    val gy = if (rawGy in 0.72f..1.72f) rawGy else cfg.dragGainY
 
                     val liftA = piece.startY + gy * (ay - sy) - locA.centerY
                     val liftB = piece.startY + gy * (by - sy) - locB.centerY
@@ -656,14 +651,24 @@ class OverlayService : Service() {
                     cfg.dragOffsetX = -avgOffX
                     guidedCancelCount = 0
                     updateHeaderText()
-                    updateStatus("✅ Đo chuẩn! Gx:${"%.2f".format(gx)} Gy:${"%.2f".format(gy)} Y:${"%.2f".format(cfg.dragOffsetCells)}ô")
-                } else if (locA != null) {
-                    val liftCells = (piece.startY + cfg.dragGainY * (ay - sy) - locA.centerY) / cellH
-                    if (liftCells in 0.35f..4.80f) cfg.dragOffsetCells = liftCells
-                    updateHeaderText()
-                    updateStatus("✅ Đo 1 điểm: Y:${"%.2f".format(cfg.dragOffsetCells)}ô (${probeRes.get()})")
+                    updateStatus("✅ Đo chuẩn 2/2! Gx:${"%.2f".format(gx)} Gy:${"%.2f".format(gy)} Y:${"%.2f".format(cfg.dragOffsetCells)}ô")
                 } else {
-                    updateStatus("⚠ Chưa bắt được gạch bay (${probeRes.get()}) — kiểm tra lại KHUNG!")
+                    val oneLoc = locA ?: locB
+                    val oneAx = if (locA != null) ax else bx
+                    val oneAy = if (locA != null) ay else by
+                    if (oneLoc != null) {
+                        val fDx = oneAx - sx
+                        if (abs(fDx) > 80f) {
+                            val mGx = (oneLoc.centerX - piece.startX) / fDx
+                            if (mGx in 0.75f..1.70f) cfg.dragGainX = mGx
+                        }
+                        val liftCells = (piece.startY + cfg.dragGainY * (oneAy - sy) - oneLoc.centerY) / cellH
+                        if (liftCells in 0.35f..4.80f) cfg.dragOffsetCells = liftCells
+                        updateHeaderText()
+                        updateStatus("✅ Đo 1/2 ($codeA/$codeB) Gx:${"%.2f".format(cfg.dragGainX)} Y:${"%.2f".format(cfg.dragOffsetCells)}ô")
+                    } else {
+                        updateStatus("⚠ Đo trượt ($codeA/$codeB) — nhưng v1.1 vẫn tự học Gx/Y khi bấm 1 NƯỚC!")
+                    }
                 }
             } finally {
                 urgentCapture = false
@@ -772,7 +777,7 @@ class OverlayService : Service() {
                 cfg.boardRect = calibView.boardRect
                 cfg.trayRect = calibView.trayRect
                 cfg.autoSyncFrame = false
-                failedMoves.clear(); retryTargetKey = null
+                failedMoves.clear(); retryTargetKey = null; retryCorrectionDelta = null
                 updateHeaderText()
                 closeCalibration()
                 Thread {
@@ -953,10 +958,45 @@ class OverlayService : Service() {
         return true
     }
 
+    // Tự học Gx & LiftY từ vị trí thực tế viên gạch đang lơ lửng (chạy cho CẢ bám đích 4 nhịp lẫn kéo 2 nhịp!)
+    private fun learnPhysicsFromHover(
+        mv: Move,
+        loc: FloatingLocateResult,
+        startTouchX: Float,
+        startTouchY: Float,
+        estEndX: Float,
+        estEndY: Float,
+        boardNow: android.graphics.RectF
+    ): Pair<Float, Float> {
+        val cellW = boardNow.width() / 8f
+        val cellH = boardNow.height() / 8f
+        val errX = mv.targetCenterX - loc.centerX
+        val errY = mv.targetCenterY - loc.centerY
+
+        var effGx = cfg.dragGainX
+        val fingerDx = estEndX - startTouchX
+        val visualDx = loc.centerX - mv.piece.startX
+        if (abs(fingerDx) > cellW * 1.15f && fingerDx * visualDx > 0f) {
+            val measuredGx = visualDx / fingerDx
+            if (measuredGx in 0.72f..1.72f) {
+                effGx = measuredGx
+                cfg.dragGainX = cfg.dragGainX * 0.45f + measuredGx * 0.55f
+            }
+        }
+
+        val gy = cfg.dragGainY
+        val measuredLiftCells = (mv.piece.startY + gy * (estEndY - startTouchY) - loc.centerY) / cellH
+        if (measuredLiftCells in 0.35f..4.80f && abs(errY) > 12f) {
+            cfg.dragOffsetCells = cfg.dragOffsetCells * 0.50f + measuredLiftCells * 0.50f
+        }
+        updateHeaderText()
+        return Pair(errX / effGx, errY / gy)
+    }
+
     private fun executeSingleMove(isAuto: Boolean) {
         val acc = BlitzAutoService.instance
         if (acc == null) {
-            updateStatus("⚠ Chưa bật Dịch vụ Hỗ trợ (BlitzAuto v1.0)!")
+            updateStatus("⚠ Chưa bật Dịch vụ Hỗ trợ (BlitzAuto v1.1)!")
             autoRunning = false
             mainHandler.post { btnAuto?.text = "▶ AUTO" }
             updateKeepScreenOn()
@@ -1009,7 +1049,7 @@ class OverlayService : Service() {
                 }
 
                 if (scan.pieces.isEmpty()) {
-                    failedMoves.clear(); retryTargetKey = null
+                    failedMoves.clear(); retryTargetKey = null; retryCorrectionDelta = null
                     mainHandler.post {
                         if (cfg.hudEnabled) {
                             hudView?.updateAnalysis(cfg.boardRect, scan, emptyList(), if (isAuto) "AUTO" else "")
@@ -1023,7 +1063,7 @@ class OverlayService : Service() {
 
                 var moves = BlitzSolver.findBestMoves(scan, cfg.boardRect, failedMoves, cfg.comboPriority)
                 if (moves.isEmpty() && failedMoves.isNotEmpty()) {
-                    failedMoves.clear(); retryTargetKey = null
+                    failedMoves.clear(); retryTargetKey = null; retryCorrectionDelta = null
                     moves = BlitzSolver.findBestMoves(scan, cfg.boardRect, emptySet(), cfg.comboPriority)
                 }
 
@@ -1057,8 +1097,8 @@ class OverlayService : Service() {
 
                 val boardNow = cfg.boardRect
                 val cellH = boardNow.height() / 8f
-                val gx = cfg.dragGainX.coerceIn(0.65f, 1.65f)
-                val gy = cfg.dragGainY.coerceIn(0.65f, 1.65f)
+                val gx = cfg.dragGainX.coerceIn(0.70f, 1.75f)
+                val gy = cfg.dragGainY.coerceIn(0.70f, 1.75f)
                 val liftPx = cfg.dragOffsetCells * cellH
 
                 val startTouchX = mv.piece.pickX
@@ -1067,12 +1107,18 @@ class OverlayService : Service() {
                 var estEndX = startTouchX + ((mv.targetCenterX + cfg.dragOffsetX) - mv.piece.startX) / gx
                 var estEndY = startTouchY + (mv.targetCenterY - mv.piece.startY + liftPx) / gy
 
-                val isRetryNudge = isAuto && retryTargetKey == moveKey
-                if (isRetryNudge) {
-                    val toCenterX = boardNow.centerX() - mv.targetCenterX
-                    val toCenterY = boardNow.centerY() - mv.targetCenterY
-                    if (abs(toCenterX) > 20f) estEndX += if (toCenterX > 0) 14f else -14f
-                    if (abs(toCenterY) > 20f) estEndY += if (toCenterY > 0) 14f else -14f
+                val isRetry = isAuto && retryTargetKey == moveKey
+                if (isRetry) {
+                    val savedCorr = retryCorrectionDelta
+                    if (savedCorr != null) {
+                        estEndX += savedCorr.first
+                        estEndY += savedCorr.second
+                    } else {
+                        val toCenterX = boardNow.centerX() - mv.targetCenterX
+                        val toCenterY = boardNow.centerY() - mv.targetCenterY
+                        if (abs(toCenterX) > 20f) estEndX += if (toCenterX > 0) 14f else -14f
+                        if (abs(toCenterY) > 20f) estEndY += if (toCenterY > 0) 14f else -14f
+                    }
                 }
 
                 estEndX = estEndX.coerceIn(18f, screenW - 18f)
@@ -1080,11 +1126,12 @@ class OverlayService : Service() {
 
                 val useGuided = cfg.closedLoopAim && guidedCancelCount < 2
                 val gestureLatch = CountDownLatch(1)
+                val measuredCorrRef = AtomicReference<Pair<Float, Float>?>(null)
+                val errTagRef = AtomicReference("")
+                val refBefore = beforeSnap
 
                 if (useGuided) {
-                    val refBefore = beforeSnap
                     val correctedPoint = AtomicReference<Pair<Float, Float>?>(null)
-                    val aimDoneLatch = CountDownLatch(1)
 
                     mainHandler.post {
                         val ok = acc.performGuidedDrag(
@@ -1092,41 +1139,29 @@ class OverlayService : Service() {
                             startY = startTouchY,
                             estEndX = estEndX,
                             estEndY = estEndY,
-                            dragMs = if (isRetryNudge) 410L else 340L,
-                            settleMs = 240L,
+                            dragMs = if (isRetry) 390L else 330L,
+                            settleMs = 260L,
                             onSettleStarted = {
                                 Thread {
-                                    try {
-                                        val hoverSnap = captureFreshPostStopFrame(75L)
-                                        if (hoverSnap != null && !refBefore.isRecycled) {
-                                            val loc = BlitzSolver.locateFloatingBlock(refBefore, hoverSnap, mv.piece, boardNow)
-                                            hoverSnap.recycle()
-                                            if (loc != null) {
-                                                val errX = mv.targetCenterX - loc.centerX
-                                                val errY = mv.targetCenterY - loc.centerY
-
-                                                val measuredLiftCells = (mv.piece.startY + gy * (estEndY - startTouchY) - loc.centerY) / cellH
-                                                if (measuredLiftCells in 0.35f..4.80f && abs(errY) > 14f) {
-                                                    cfg.dragOffsetCells = cfg.dragOffsetCells * 0.55f + measuredLiftCells * 0.45f
-                                                    updateHeaderText()
-                                                }
-
-                                                val corrX = (estEndX + errX / gx).coerceIn(16f, screenW - 16f)
-                                                val corrY = (estEndY + errY / gy).coerceIn(46f, screenH - 24f)
-                                                correctedPoint.set(Pair(corrX, corrY))
-                                            }
-                                        } else {
-                                            hoverSnap?.recycle()
+                                    val hoverSnap = captureFreshPostStopFrame(75L)
+                                    if (hoverSnap != null && !refBefore.isRecycled) {
+                                        val loc = BlitzSolver.locateFloatingBlock(refBefore, hoverSnap, mv.piece, boardNow)
+                                        hoverSnap.recycle()
+                                        if (loc != null) {
+                                            val delta = learnPhysicsFromHover(mv, loc, startTouchX, startTouchY, estEndX, estEndY, boardNow)
+                                            measuredCorrRef.set(delta)
+                                            errTagRef.set(" Δ(${(mv.targetCenterX - loc.centerX).toInt()},${(mv.targetCenterY - loc.centerY).toInt()})")
+                                            val corrX = (estEndX + delta.first).coerceIn(16f, screenW - 16f)
+                                            val corrY = (estEndY + delta.second).coerceIn(46f, screenH - 24f)
+                                            correctedPoint.set(Pair(corrX, corrY))
                                         }
-                                    } finally {
-                                        aimDoneLatch.countDown()
+                                    } else {
+                                        hoverSnap?.recycle()
                                     }
                                 }.start()
                             },
-                            getCorrection = {
-                                aimDoneLatch.await(45L, TimeUnit.MILLISECONDS)
-                                correctedPoint.get()
-                            }
+                            // Đọc tức thì KHÔNG await() trên Main Thread -> hết lỗi Samsung hủy continueStroke!
+                            getCorrection = { correctedPoint.get() }
                         ) {
                             gestureLatch.countDown()
                         }
@@ -1134,7 +1169,6 @@ class OverlayService : Service() {
                     }
 
                     gestureLatch.await(3600L, TimeUnit.MILLISECONDS)
-                    aimDoneLatch.await(200L, TimeUnit.MILLISECONDS)
 
                     if (BlitzAutoService.lastResult.startsWith("CANCEL")) {
                         guidedCancelCount++; updateHeaderText()
@@ -1142,16 +1176,39 @@ class OverlayService : Service() {
                         guidedCancelCount = 0
                     }
                 } else {
+                    // Ngay cả kéo 2 nhịp [OK] vẫn chụp đo giữa nhịp giữ để TỰ HỌC Gx/Y & lưu sai số cho cú bù!
+                    val learnLatch = CountDownLatch(1)
                     mainHandler.post {
                         val ok = acc.performDrag(
                             startX = startTouchX, startY = startTouchY,
                             endX = estEndX, endY = estEndY,
-                            durationMs = if (isRetryNudge) 530L else 430L,
-                            holdMs = if (isRetryNudge) 250L else 210L
+                            durationMs = if (isRetry) 480L else 410L,
+                            holdMs = 230L,
+                            onHoldStarted = {
+                                Thread {
+                                    try {
+                                        val hoverSnap = captureFreshPostStopFrame(65L)
+                                        if (hoverSnap != null && !refBefore.isRecycled) {
+                                            val loc = BlitzSolver.locateFloatingBlock(refBefore, hoverSnap, mv.piece, boardNow)
+                                            hoverSnap.recycle()
+                                            if (loc != null) {
+                                                val delta = learnPhysicsFromHover(mv, loc, startTouchX, startTouchY, estEndX, estEndY, boardNow)
+                                                measuredCorrRef.set(delta)
+                                                errTagRef.set(" Δ(${(mv.targetCenterX - loc.centerX).toInt()},${(mv.targetCenterY - loc.centerY).toInt()})")
+                                            }
+                                        } else {
+                                            hoverSnap?.recycle()
+                                        }
+                                    } finally {
+                                        learnLatch.countDown()
+                                    }
+                                }.start()
+                            }
                         ) { gestureLatch.countDown() }
-                        if (!ok) gestureLatch.countDown()
+                        if (!ok) { learnLatch.countDown(); gestureLatch.countDown() }
                     }
                     gestureLatch.await(2800L, TimeUnit.MILLISECONDS)
+                    learnLatch.await(220L, TimeUnit.MILLISECONDS)
                 }
 
                 val postDropWait = if (mv.clearsLine > 0) (cfg.moveDelayMs + 280L) else cfg.moveDelayMs
@@ -1167,8 +1224,8 @@ class OverlayService : Service() {
                     val countChanged = afterScan.pieces.size != scan.pieces.size
 
                     if (boardChanged || countChanged) {
-                        failedMoves.clear(); retryTargetKey = null; consecutiveFails = 0
-                        updateStatus("✅ [${BlitzAutoService.lastResult}] $moveLabel | Gạch:${afterScan.filledCount}")
+                        failedMoves.clear(); retryTargetKey = null; retryCorrectionDelta = null; consecutiveFails = 0
+                        updateStatus("✅ [${BlitzAutoService.lastResult}]${errTagRef.get()} $moveLabel | Gạch:${afterScan.filledCount}")
                         if (!isAuto && cfg.hudEnabled) {
                             mainHandler.post {
                                 hudView?.updateAnalysis(cfg.boardRect, afterScan, nextMoves, "TIẾP")
@@ -1181,20 +1238,21 @@ class OverlayService : Service() {
                         if (isAuto) {
                             if (retryTargetKey != moveKey) {
                                 retryTargetKey = moveKey
-                                updateStatus("↺ Bật khay $moveLabel -> kéo bù...")
+                                retryCorrectionDelta = measuredCorrRef.get()
+                                updateStatus("↺ Bật khay${errTagRef.get()} $moveLabel -> kéo bù chuẩn...")
                                 nextDelay = 170L
                             } else {
-                                failedMoves.add(moveKey); retryTargetKey = null
+                                failedMoves.add(moveKey); retryTargetKey = null; retryCorrectionDelta = null
                                 updateStatus("↪ Bỏ $moveLabel -> chọn ô khác...")
                                 nextDelay = 170L
                             }
                             if (consecutiveFails >= 5) {
-                                failedMoves.clear(); retryTargetKey = null; consecutiveFails = 0
+                                failedMoves.clear(); retryTargetKey = null; retryCorrectionDelta = null; consecutiveFails = 0
                                 updateStatus("⚠ Bật nhiều — bấm DỪNG rồi bấm 🧲 ĐO KÉO!")
                                 nextDelay = 1800L
                             }
                         } else {
-                            updateStatus("⚠ Bật khay [${BlitzAutoService.lastResult}] — bấm 🧲 ĐO KÉO!")
+                            updateStatus("⚠ Bật khay [${BlitzAutoService.lastResult}]${errTagRef.get()} (đã tự học Gx/Y, bấm 1 NƯỚC lại!)")
                             if (cfg.hudEnabled) {
                                 mainHandler.post {
                                     hudView?.updateAnalysis(cfg.boardRect, afterScan, nextMoves, "BẬT KHAY")
